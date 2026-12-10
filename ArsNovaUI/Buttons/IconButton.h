@@ -9,9 +9,15 @@ namespace ArsNovaUI
 
 class CustomLookAndFeel;
 
+/*
+    How a button is drawn right now. look says how a selected button shows it: Tinted, Accent and
+    Raised fill its tile, and Dot draws a text button with no tile at all, as a dot before its text
+    that is filled while selected and an empty ring otherwise.
+*/
+
 struct ButtonState
 {
-    enum class Look { Tinted, Accent, Raised };
+    enum class Look { Tinted, Accent, Raised, Dot };
 
     Look look = Look::Tinted;
 

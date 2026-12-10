@@ -55,6 +55,7 @@ juce_add_binary_data(ArsNovaUIIcons
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Redo.svg
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Reload.svg
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Remove.svg
+        ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Reset.svg
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Ring.svg
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/RoundedSquare.svg
         ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icons/Route.svg
@@ -102,6 +103,7 @@ target_sources(ArsNovaUI INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/ValueEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/FileLabel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/FilePage.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/LogConsoleView.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/Formats/NumberFormat.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/Formats/TextFormat.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Editors/Formats/DualIntFormat.cpp
@@ -110,6 +112,7 @@ target_sources(ArsNovaUI INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Bars/Bar.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Bars/PathBar.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Bars/TabBar.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Bars/BottomDrawer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/PanZoom.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/DynamicPort.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/CanvasIdentifiers.cpp
@@ -126,8 +129,18 @@ target_sources(ArsNovaUI INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/ArrowGestures.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/BoxSelectionGestures.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/CanvasController.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/TerminalEmulator.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/PtySession.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/TerminalSession.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/TerminalView.cpp
 )
+
+file(GLOB ArsNovaUIVtermSources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libvterm/src/*.c)
+
+add_library(ArsNovaUIVterm STATIC ${ArsNovaUIVtermSources})
+target_include_directories(ArsNovaUIVterm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libvterm/include)
+set_target_properties(ArsNovaUIVterm PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
 target_include_directories(ArsNovaUI INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(ArsNovaUI INTERFACE cxx_std_20)
-target_link_libraries(ArsNovaUI INTERFACE juce::juce_gui_basics juce::juce_gui_extra ArsNovaUIFonts ArsNovaUIIcons)
+target_link_libraries(ArsNovaUI INTERFACE juce::juce_gui_basics juce::juce_gui_extra ArsNovaUIFonts ArsNovaUIIcons ArsNovaUIVterm)

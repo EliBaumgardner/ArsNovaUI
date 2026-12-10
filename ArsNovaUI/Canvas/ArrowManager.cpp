@@ -86,27 +86,21 @@ void ArrowManager::adopt(std::unique_ptr<CanvasArrow> arrow)
         arrow->startNode->nodeArrows.insert({ arrowKey(*arrow), arrow.get() });
     }
 
+    if (arrow->endNode != nullptr) {
+        arrow->endNode->incomingArrows.push_back(arrow.get());
+    }
+
     arrows.add(arrow.release());
 }
 
 void ArrowManager::refreshFor(const CanvasNode* movedNode)
 {
-    for (CanvasArrow* const arrow : arrows) {
-        CanvasNode* const parentNode = arrow->startNode;
-        CanvasNode* const childNode  = arrow->endNode;
+    for (const auto& [endNodeId, arrow] : movedNode->nodeArrows) {
+        refreshArrow(*arrow);
+    }
 
-        if (parentNode != movedNode && childNode != movedNode) {
-            continue;
-        }
-
-        if (! arrow->isDangling()) {
-            parentNode->refreshValueDisplay();
-            childNode->refreshValueDisplay();
-        }
-
-        arrow->dragging = nodesDragging;
-
-        arrow->setArrowBounds();
+    for (CanvasArrow* const arrow : movedNode->incomingArrows) {
+        refreshArrow(*arrow);
     }
 }
 
@@ -151,12 +145,30 @@ void ArrowManager::rebuildDanglingForNode(int nodeId)
     }
 }
 
+void ArrowManager::beginNodeDrag()
+{
+    nodesDragging = true;
+
+    for (CanvasArrow* const arrow : arrows) {
+        arrow->dragStartSpan = arrow->getTip() - arrow->startNode->getNodeCentre();
+    }
+}
+
 void ArrowManager::endNodeDrag()
 {
     nodesDragging = false;
 
     for (CanvasArrow* const arrow : arrows) {
-        if (arrow->dragging) {
+        if (! arrow->dragging) {
+            continue;
+        }
+
+        const juce::Point<int> span = arrow->getTip() - arrow->startNode->getNodeCentre();
+
+        if (span == arrow->dragStartSpan) {
+            arrow->dragging = false;
+        }
+        else {
             arrow->endDrag();
         }
     }
@@ -392,7 +404,22 @@ void ArrowManager::detach(CanvasArrow* arrow)
         }
     }
 
+    if (arrow->endNode != nullptr) {
+        std::erase(arrow->endNode->incomingArrows, arrow);
+    }
+
     canvas.removeChildComponent(arrow);
+}
+
+void ArrowManager::refreshArrow(CanvasArrow& arrow)
+{
+    if (! arrow.isDangling()) {
+        arrow.startNode->refreshValueDisplay();
+        arrow.endNode->refreshValueDisplay();
+    }
+
+    arrow.dragging = nodesDragging;
+    arrow.setArrowBounds();
 }
 
 juce::ValueTree ArrowManager::connectionTreeFor(int startNodeId, int endNodeId) const

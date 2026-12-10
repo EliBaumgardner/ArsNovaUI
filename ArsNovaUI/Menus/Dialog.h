@@ -7,6 +7,16 @@
 #include <memory>
 #include <vector>
 
+/*
+    A modal prompt drawn inside the window: a title, a message and a row of choices, over a dimmed
+    view of the window behind it. The first choice is the accented default that Return picks. A close
+    button in the box's top-right corner, and Escape, dismiss the prompt without running any choice,
+    so a dialog needs no cancel choice of its own.
+
+    The dialog is described and then shown on a component; it hosts itself in that component's scaled
+    view, or its window, and deletes itself when dismissed.
+*/
+
 namespace ArsNovaUI
 {
 
@@ -55,6 +65,9 @@ private:
 
         std::vector<std::unique_ptr<IconButton>> buttons;
 
+        IconButton closeButton;
+
+        static constexpr int dismissedResult   = 0;
         static constexpr int firstButtonResult = 1;
     };
 

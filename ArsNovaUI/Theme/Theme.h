@@ -109,6 +109,7 @@ struct Theme
     juce::Colour lineNumberColour = dimTextColour;
 
     juce::Colour errorColour   = juce::Colour::fromRGB(207, 102, 90);
+    juce::Colour warningColour = juce::Colour::fromRGB(214, 170, 92);
     juce::Colour successColour = juce::Colour::fromRGB(126, 168, 116);
 
     juce::Colour selectionBoxColour  = accentColour;
@@ -169,10 +170,11 @@ struct Theme
     static constexpr int   nodeRadius    = 24;
     static constexpr float nodeCirclePad = 4.0f;
 
-    static constexpr float nodeShadowOffsetX = 1.0f;
-    static constexpr float nodeShadowOffsetY = 3.0f;
-    static constexpr float nodeShadowBlur    = 5.0f;
-    static constexpr float nodeShadowAlpha   = 0.45f;
+    static constexpr float nodeShadowOffsetX       = 1.0f;
+    static constexpr float nodeShadowOffsetY       = 3.0f;
+    static constexpr float nodeShadowBlur          = 5.0f;
+    static constexpr float nodeShadowAlpha         = 0.45f;
+    static constexpr float nodeShadowRimAlphaRatio = 0.6f;
 
     static constexpr float squareNodeCornerRatio = 0.22f;
 
@@ -216,6 +218,10 @@ struct Theme
     static constexpr float resizerGripWidth       = 4.0f;
     static constexpr float resizerGripHeightRatio = 0.05f;
 
+    static constexpr float dotToggleDotSize    = 6.0f;
+    static constexpr float dotToggleGap        = 5.0f;
+    static constexpr float dotToggleFontHeight = 10.0f;
+
     static constexpr float labelFontHeight = 9.0f;
 
     static constexpr int menuEdgeInset      = 6;
@@ -226,12 +232,12 @@ struct Theme
     static constexpr float frostScale      = 0.2f;
     static constexpr float frostBlurRadius = 1.5f;
 
-    static constexpr int frostKernelSize = 2 * static_cast<int>(3.0f * frostBlurRadius + 0.5f) + 1;
-    static constexpr int frostTileSize   = 4;
+    static constexpr int frostKernelSize    = 2 * static_cast<int>(3.0f * frostBlurRadius + 0.5f) + 1;
+    static constexpr int frostReach         = static_cast<int>(frostKernelSize / frostScale + 0.5f);
+    static constexpr int frostTileSize      = 4;
+    static constexpr int barHeight          = 24;
 
-    static constexpr int   barHeight  = 24;
-    static constexpr float textHeight = 9.0f;
-
+    static constexpr float textHeight          = 9.0f;
     static constexpr float textHeightRatio     = 0.376f;
     static constexpr float contentInsetRatio   = 0.1f;
     static constexpr float contentSpacingRatio = 0.018f;
@@ -266,6 +272,7 @@ struct Theme
     static constexpr int dialogTextGap         = 6;
     static constexpr int dialogButtonHeight    = 20;
     static constexpr int dialogButtonTextInset = 12;
+    static constexpr int dialogCloseSize       = 16;
 
     static constexpr float dialogTitleHeight = 11.0f;
 };

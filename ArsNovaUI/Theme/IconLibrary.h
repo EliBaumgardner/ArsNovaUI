@@ -5,7 +5,9 @@
 /*
     The icons the library draws, one Icon each, built once from the SVG glyphs in Resources/Icons.
     get returns the one library every component reads, so a button can name its icon before it has
-    a parent or a look-and-feel (button.icon = &IconLibrary::get().play).
+    a parent or a look-and-feel (button.icon = &IconLibrary::get().play). play turns into pause
+    while selected and pause turns into play, for a button that is selected while something is
+    stopped.
 
     Adding an icon is the SVG, its line in the library's CMakeLists.txt and one row in the
     constructor.
@@ -43,12 +45,14 @@ public:
     Icon metronome;
     Icon more;
     Icon outline;
+    Icon pause;
     Icon pencil;
     Icon play;
     Icon quaver;
     Icon redo;
     Icon reload;
     Icon remove;
+    Icon reset;
     Icon ringDot;
     Icon roundedSquare;
     Icon route;

@@ -6,13 +6,14 @@
 #include "../Theme/CustomLookAndFeel.h"
 
 #include <cmath>
+#include <unordered_set>
 
 namespace ArsNovaUI
 {
 
 EditCanvas::EditCanvas(CanvasDocument& document)
-    : document(document),
-      nodeManager(*this),
+    : document    (document),
+      nodeManager (*this),
       arrowManager(*this)
 {
 }
@@ -121,10 +122,16 @@ void EditCanvas::handleAsyncUpdate()
 {
     std::vector<AsyncUpdate> pendingUpdates;
 
+    std::unordered_set<int> movedNodeIds;
+
     pendingUpdates.swap(asyncUpdates);
 
     for (const AsyncUpdate& asyncUpdate : pendingUpdates) {
         const int nodeId = asyncUpdate.nodeId;
+
+        if (asyncUpdate.type != AsyncUpdateType::NodeMoved) {
+            movedNodeIds.clear();
+        }
 
         switch (asyncUpdate.type) {
             case AsyncUpdateType::NodeAdded:
@@ -136,7 +143,9 @@ void EditCanvas::handleAsyncUpdate()
                 break;
 
             case AsyncUpdateType::NodeMoved:
-                nodeManager.setPosition(nodeId);
+                if (movedNodeIds.insert(nodeId).second) {
+                    nodeManager.setPosition(nodeId);
+                }
                 break;
 
             case AsyncUpdateType::ValueChanged:

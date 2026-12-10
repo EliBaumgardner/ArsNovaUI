@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <unordered_map>
+#include <vector>
 
 #include "FrameClock.h"
 #include "../Editors/ValueEditor.h"
@@ -10,10 +11,12 @@
 /*
     The component that stands for one node of a CanvasDocument's tree on an EditCanvas. It holds
     the node's tree (nodeValueTree) and id, the CanvasArrows that start at it (nodeArrows, by the
-    id of the node each ends at, or a negative index for a dangling arrow), one editor for the
-    value it shows (nodeValueEditor), and how it looks right now: hovered, selected, inside a
-    collapsed group, and the angle the arrow into it arrives from. It draws nothing itself, so the
-    program that uses the canvas derives from it and paints the node.
+    id of the node each ends at, or a negative index for a dangling arrow) and those that end at
+    it (incomingArrows), one editor for the value it shows (nodeValueEditor), and how it looks
+    right now: hovered, selected, inside a collapsed group, and the angle the arrow into it
+    arrives from. It draws nothing itself, so the program that uses the canvas derives from it and
+    paints the node. Keeping both lists of arrows lets a node that moves re-lay-out its own arrows
+    without looking through every arrow on the canvas.
 
     The canvas classes ask a node about itself through plain flags and a few virtuals. isRoot and
     takesArrows say whether an arrow may be snapped onto it, takesArrowHeads and arrowTipReach
@@ -56,6 +59,8 @@ public:
     std::function<void(CanvasNode*, bool)> onSelected;
 
     std::unordered_multimap<int, CanvasArrow*> nodeArrows;
+
+    std::vector<CanvasArrow*> incomingArrows;
 
     juce::ValueTree nodeValueTree;
     ValueEditor     nodeValueEditor;

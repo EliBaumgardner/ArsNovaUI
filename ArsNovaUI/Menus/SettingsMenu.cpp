@@ -107,7 +107,7 @@ ValueEditor& SettingsMenu::addEditorRow(const juce::String& caption, std::unique
     std::unique_ptr<ValueEditor> editor      = std::make_unique<ValueEditor>(undoManager);
     ValueEditor&                 addedEditor = *editor;
 
-    editor->backdrop = ValueEditor::Backdrop::Field;
+    editor->backdrop = ValueEditor::Backdrop::None;
 
     editor->setFormat(std::move(format));
     editor->setFontHeight(Theme::textHeight);

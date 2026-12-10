@@ -57,6 +57,7 @@ IconLibrary::IconLibrary()
     redo         .layers = { { loadGlyph(ArsNovaUIIcons::Redo_svg, ArsNovaUIIcons::Redo_svgSize), GlyphPaint::Stroked } };
     reload       .layers = { { loadGlyph(ArsNovaUIIcons::Reload_svg, ArsNovaUIIcons::Reload_svgSize), GlyphPaint::Stroked } };
     remove       .layers = { { loadGlyph(ArsNovaUIIcons::Remove_svg, ArsNovaUIIcons::Remove_svgSize), GlyphPaint::Stroked } };
+    reset        .layers = { { loadGlyph(ArsNovaUIIcons::Reset_svg, ArsNovaUIIcons::Reset_svgSize), GlyphPaint::Stroked } };
     route        .layers = { { loadGlyph(ArsNovaUIIcons::Route_svg, ArsNovaUIIcons::Route_svgSize), GlyphPaint::Stroked } };
     save         .layers = { { loadGlyph(ArsNovaUIIcons::Save_svg, ArsNovaUIIcons::Save_svgSize), GlyphPaint::Stroked } };
     search       .layers = { { loadGlyph(ArsNovaUIIcons::Search_svg, ArsNovaUIIcons::Search_svgSize), GlyphPaint::Stroked } };
@@ -86,6 +87,9 @@ IconLibrary::IconLibrary()
 
     play.layers         = { { loadGlyph(ArsNovaUIIcons::Play_svg, ArsNovaUIIcons::Play_svgSize), GlyphPaint::Filled } };
     play.selectedLayers = { { loadGlyph(ArsNovaUIIcons::Pause_svg, ArsNovaUIIcons::Pause_svgSize), GlyphPaint::Filled } };
+
+    pause.layers         = { { loadGlyph(ArsNovaUIIcons::Pause_svg, ArsNovaUIIcons::Pause_svgSize), GlyphPaint::Filled } };
+    pause.selectedLayers = { { loadGlyph(ArsNovaUIIcons::Play_svg, ArsNovaUIIcons::Play_svgSize), GlyphPaint::Filled } };
 
     marker.layers = { { loadGlyph(ArsNovaUIIcons::Play_svg, ArsNovaUIIcons::Play_svgSize), GlyphPaint::Filled } };
     marker.colour = IconColour::Accent;

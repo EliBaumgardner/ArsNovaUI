@@ -1,6 +1,7 @@
 #include "Dialog.h"
 #include "../ScaledView.h"
 #include "../Theme/CustomLookAndFeel.h"
+#include "../Theme/IconLibrary.h"
 
 #include <cmath>
 
@@ -56,6 +57,13 @@ Dialog::Panel::Panel(const Dialog& dialog)
 {
     setWantsKeyboardFocus(true);
 
+    closeButton.icon    = &IconLibrary::get().close;
+    closeButton.onClick = [this]() { exitModalState(dismissedResult); };
+
+    closeButton.setTooltip("Close");
+
+    addAndMakeVisible(closeButton);
+
     for (const Button& choice : dialog.buttons) {
         const int result = static_cast<int>(buttons.size()) + firstButtonResult;
 
@@ -103,9 +111,11 @@ void Dialog::Panel::resized()
     const juce::Font messageFont = lookAndFeel.font(Theme::FontStyle::Regular, Theme::textHeight);
     const juce::Font buttonFont  = lookAndFeel.font(Theme::FontStyle::SemiBold, Theme::textHeight);
 
-    const int textWidth = Theme::dialogWidth - 2 * Theme::dialogPadding;
+    const int textWidth  = Theme::dialogWidth - 2 * Theme::dialogPadding;
+    const int titleWidth = textWidth - Theme::dialogCloseSize;
 
-    const float layoutWidth = static_cast<float>(textWidth);
+    const float layoutWidth      = static_cast<float>(textWidth);
+    const float titleLayoutWidth = static_cast<float>(titleWidth);
 
     juce::AttributedString titleText;
     juce::AttributedString messageText;
@@ -113,7 +123,7 @@ void Dialog::Panel::resized()
     titleText.append(title, titleFont, lookAndFeel.textColour);
     messageText.append(message, messageFont, lookAndFeel.softTextColour);
 
-    titleLayout.createLayout(titleText, layoutWidth);
+    titleLayout.createLayout(titleText, titleLayoutWidth);
     messageLayout.createLayout(messageText, layoutWidth);
 
     const int titleHeight   = static_cast<int>(std::ceil(titleLayout.getHeight()));
@@ -126,6 +136,10 @@ void Dialog::Panel::resized()
     juce::Rectangle<int> buttonRow = content.removeFromBottom(Theme::dialogButtonHeight);
 
     titleArea = content.removeFromTop(titleHeight);
+
+    const juce::Rectangle<int> closeColumn = titleArea.removeFromRight(Theme::dialogCloseSize);
+
+    closeButton.setBounds(closeColumn.withSizeKeepingCentre(Theme::dialogCloseSize, Theme::dialogCloseSize));
 
     content.removeFromTop(Theme::dialogTextGap);
 
@@ -150,10 +164,8 @@ void Dialog::Panel::parentSizeChanged()
 
 bool Dialog::Panel::keyPressed(const juce::KeyPress& key)
 {
-    const int lastButtonResult = static_cast<int>(buttons.size());
-
     if (key.isKeyCode(juce::KeyPress::escapeKey)) {
-        exitModalState(lastButtonResult);
+        exitModalState(dismissedResult);
 
         return true;
     }

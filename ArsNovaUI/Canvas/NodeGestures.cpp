@@ -9,8 +9,8 @@ namespace ArsNovaUI
 {
 
 NodeGestures::NodeGestures(EditCanvas& canvas, CanvasDocument& document)
-    : canvas(canvas),
-      document(document),
+    : canvas     (canvas),
+      document   (document),
       undoManager(document.undoManager)
 {
 }
@@ -51,7 +51,9 @@ void NodeGestures::finishDrag()
         connectDraggedNodeToRoot();
     }
     else if (draggedNodeTree.isValid()) {
-        canvas.arrowManager.triggerSnapForNode(static_cast<int>(draggedNodeTree.getProperty(CanvasIdentifiers::Id)));
+        const int draggedNodeId = static_cast<int>(draggedNodeTree.getProperty(CanvasIdentifiers::Id));
+
+        canvas.arrowManager.triggerSnapForNode(draggedNodeId);
     }
 
     draggedNodeTree  = juce::ValueTree();
@@ -94,8 +96,9 @@ void NodeGestures::handleNodeDrag(int nodeId, juce::Point<int> cursor)
     const juce::ValueTree nodeTree = document.findNode(nodeId);
 
     if (isDragStart) {
-        isDragStart                       = false;
-        canvas.arrowManager.nodesDragging = true;
+        isDragStart = false;
+
+        canvas.arrowManager.beginNodeDrag();
 
         undoManager.beginNewTransaction();
 
@@ -118,13 +121,14 @@ void NodeGestures::handleNodeDragStart(int nodeId, juce::Point<int> cursor, cons
 
     canvas.showGrid();
 
-    snapSourceNodeId                  = parentNodeId;
-    canvas.arrowManager.nodesDragging = true;
+    canvas.arrowManager.beginNodeDrag();
 
     const juce::Point<int> parentPosition { parentNode->nodeValueTree.getProperty(CanvasIdentifiers::XPosition), parentNode->nodeValueTree.getProperty(CanvasIdentifiers::YPosition) };
     const juce::Point<int> parentCentre   = parentNode->getNodeCentre();
+    const juce::Point<int> childPosition  = cursor + parentPosition - parentCentre;
 
-    draggedNodeTree = document.addChildNode(parentNodeId, cursor + parentPosition - parentCentre, mods);
+    snapSourceNodeId = parentNodeId;
+    draggedNodeTree  = document.addChildNode(parentNodeId, childPosition, mods);
 
     if (draggedNodeTree.isValid() && onChildCreated != nullptr) {
         onChildCreated(parentNodeId, draggedNodeTree);
@@ -166,28 +170,6 @@ void NodeGestures::checkRootNodeSnap(juce::Point<int> canvasPoint)
     }
 }
 
-void NodeGestures::connectDraggedNodeToRoot()
-{
-    const int rootNodeId    = snapTargetRoot->nodeId;
-    const int parentNodeId  = snapSourceNodeId;
-    const int draggedNodeId = static_cast<int>(draggedNodeTree.getProperty(CanvasIdentifiers::Id));
-
-    canvas.arrowManager.hideSnapGhost();
-
-    snapTargetRoot   = nullptr;
-    snapSourceNodeId = -1;
-
-    undoManager.undo();
-
-    canvas.cancelPendingUpdatesFor(draggedNodeId);
-
-    undoManager.beginNewTransaction();
-
-    document.connect(parentNodeId, rootNodeId, CanvasDocument::ConnectionGesture::NodeOntoRoot);
-
-    canvas.arrowManager.connectWithSnapAnimation(parentNodeId, rootNodeId);
-}
-
 void NodeGestures::setDraggedNodeVisible(bool shouldBeVisible)
 {
     const int         draggedId   = draggedNodeTree.getProperty(CanvasIdentifiers::Id);
@@ -210,6 +192,28 @@ void NodeGestures::setDraggedNodeVisible(bool shouldBeVisible)
     if (arrowIt != sourceNode->nodeArrows.end()) {
         arrowIt->second->setVisible(shouldBeVisible);
     }
+}
+
+void NodeGestures::connectDraggedNodeToRoot()
+{
+    const int rootNodeId    = snapTargetRoot->nodeId;
+    const int parentNodeId  = snapSourceNodeId;
+    const int draggedNodeId = static_cast<int>(draggedNodeTree.getProperty(CanvasIdentifiers::Id));
+
+    canvas.arrowManager.hideSnapGhost();
+
+    snapTargetRoot   = nullptr;
+    snapSourceNodeId = -1;
+
+    undoManager.undo();
+
+    canvas.cancelPendingUpdatesFor(draggedNodeId);
+
+    undoManager.beginNewTransaction();
+
+    document.connect(parentNodeId, rootNodeId, CanvasDocument::ConnectionGesture::NodeOntoRoot);
+
+    canvas.arrowManager.connectWithSnapAnimation(parentNodeId, rootNodeId);
 }
 
 juce::Point<int> NodeGestures::snapToGrid(juce::Point<int> position, const juce::ValueTree& nodeTree) const

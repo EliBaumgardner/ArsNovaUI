@@ -100,10 +100,10 @@ void CustomLookAndFeel::drawDialog(juce::Graphics& graphics, juce::Rectangle<flo
 
 void CustomLookAndFeel::drawFrostedGlass(juce::Graphics& graphics, juce::Component& surface, juce::Component& backdrop, juce::Rectangle<int> area)
 {
-    const int  margin         = juce::roundToInt(frostKernelSize / frostScale);
-    const auto backdropArea   = backdrop.getLocalBounds().expanded(margin);
-    const auto backdropOrigin = surface.getLocalPoint(&backdrop, backdropArea.getPosition()).toFloat();
-    const auto frostedBounds  = (backdropArea.withZeroOrigin().toFloat() * frostScale).toNearestInt();
+    const juce::Rectangle<int> backdropArea  = backdrop.getLocalBounds().expanded(frostReach);
+    const juce::Rectangle<int> frostedBounds = (backdropArea.withZeroOrigin().toFloat() * frostScale).toNearestInt();
+
+    const juce::Point<float> backdropOrigin = surface.getLocalPoint(&backdrop, backdropArea.getPosition()).toFloat();
 
     juce::Graphics::ScopedSaveState savedState(graphics);
 
@@ -117,42 +117,7 @@ void CustomLookAndFeel::drawFrostedGlass(juce::Graphics& graphics, juce::Compone
     }
 
     if (frostedBackdropStale) {
-        juce::Graphics backdropGraphics(frostedBackdrop);
-
-        frostedBackdrop.clear(frostedBackdrop.getBounds());
-
-        backdropGraphics.addTransform(juce::AffineTransform::scale(frostScale));
-        backdropGraphics.setOrigin(-backdropArea.getPosition());
-        backdropGraphics.excludeClipRegion(unfrostedArea.reduced(margin));
-
-        backdrop.paint(backdropGraphics);
-
-        for (juce::Component* child : backdrop.getChildren()) {
-            if (! child->isVisible() || ! backdropGraphics.clipRegionIntersects(child->getBoundsInParent())) {
-                continue;
-            }
-
-            juce::Graphics::ScopedSaveState childState(backdropGraphics);
-
-            backdropGraphics.addTransform(child->getTransform());
-            backdropGraphics.setOrigin(child->getPosition());
-
-            if (child->getAlpha() < 1.0f) {
-                backdropGraphics.beginTransparencyLayer(child->getAlpha());
-            }
-
-            child->paint(backdropGraphics);
-
-            if (child->getAlpha() < 1.0f) {
-                backdropGraphics.endTransparencyLayer();
-            }
-        }
-
-        blurFrostedImage(frostedBackdrop);
-
-        repaintFrostChanges(backdrop, backdropArea.getPosition());
-
-        frostedBackdropStale = false;
+        rebuildFrostedBackdrop(backdrop, backdropArea);
     }
 
     graphics.reduceClipRegion(area);
@@ -226,22 +191,21 @@ void CustomLookAndFeel::blurFrostedImage(juce::Image& frosted)
     }
 }
 
-void CustomLookAndFeel::repaintFrostChanges(juce::Component& backdrop, juce::Point<int> backdropOrigin)
+static std::vector<bool> copyChangedFrostTiles(const juce::Image& frostedImage, juce::Image& shownImage, int tileColumns, int tileRows)
 {
-    if (shownFrostedBackdrop.getBounds() != frostedBackdrop.getBounds()) {
-        shownFrostedBackdrop = juce::Image(juce::Image::ARGB, frostedBackdrop.getWidth(), frostedBackdrop.getHeight(), true, juce::SoftwareImageType());
+    if (shownImage.getBounds() != frostedImage.getBounds()) {
+        shownImage = juce::Image(juce::Image::ARGB, frostedImage.getWidth(), frostedImage.getHeight(), true, juce::SoftwareImageType());
     }
 
-    const juce::Image::BitmapData frosted(frostedBackdrop, juce::Image::BitmapData::readOnly);
-    juce::Image::BitmapData       shown(shownFrostedBackdrop, juce::Image::BitmapData::readWrite);
+    const juce::Image::BitmapData frosted(frostedImage, juce::Image::BitmapData::readOnly);
 
-    const int tileColumns = (frosted.width + frostTileSize - 1) / frostTileSize;
-    const int tileRows    = (frosted.height + frostTileSize - 1) / frostTileSize;
+    juce::Image::BitmapData shown(shownImage, juce::Image::BitmapData::readWrite);
 
     const size_t pixelBytes = static_cast<size_t>(frosted.pixelStride);
     const size_t rowBytes   = static_cast<size_t>(frosted.width) * pixelBytes;
+    const size_t tileCount  = static_cast<size_t>(tileColumns * tileRows);
 
-    std::vector<bool> changedTiles(static_cast<size_t>(tileColumns * tileRows), false);
+    std::vector<bool> changedTiles(tileCount, false);
 
     for (int y = 0; y < frosted.height; ++y) {
         const juce::uint8* const source = frosted.getLinePointer(y);
@@ -251,12 +215,22 @@ void CustomLookAndFeel::repaintFrostChanges(juce::Component& backdrop, juce::Poi
             const size_t pixel = static_cast<size_t>(x) * pixelBytes;
 
             if (std::memcmp(source + pixel, target + pixel, pixelBytes) != 0) {
-                changedTiles[static_cast<size_t>((y / frostTileSize) * tileColumns + x / frostTileSize)] = true;
+                changedTiles[static_cast<size_t>((y / Theme::frostTileSize) * tileColumns + x / Theme::frostTileSize)] = true;
             }
         }
 
         std::memcpy(target, source, rowBytes);
     }
+
+    return changedTiles;
+}
+
+void CustomLookAndFeel::repaintFrostChanges(juce::Component& backdrop, juce::Point<int> backdropOrigin)
+{
+    const int tileColumns = (frostedBackdrop.getWidth() + frostTileSize - 1) / frostTileSize;
+    const int tileRows    = (frostedBackdrop.getHeight() + frostTileSize - 1) / frostTileSize;
+
+    const std::vector<bool> changedTiles = copyChangedFrostTiles(frostedBackdrop, shownFrostedBackdrop, tileColumns, tileRows);
 
     for (int row = 0; row < tileRows; ++row) {
         for (int column = 0; column < tileColumns; ++column) {
@@ -270,7 +244,9 @@ void CustomLookAndFeel::repaintFrostChanges(juce::Component& backdrop, juce::Poi
                 const juce::Rectangle<float> tiles(static_cast<float>(column * frostTileSize), static_cast<float>(row * frostTileSize),
                                                    static_cast<float>((runEnd - column) * frostTileSize), static_cast<float>(frostTileSize));
 
-                backdrop.repaint((tiles / frostScale).getSmallestIntegerContainer() + backdropOrigin);
+                const juce::Rectangle<int> changedArea = (tiles / frostScale).getSmallestIntegerContainer() + backdropOrigin;
+
+                backdrop.repaint(changedArea);
 
                 column = runEnd;
             }
@@ -288,6 +264,61 @@ juce::CaretComponent* CustomLookAndFeel::createCaretComponent(juce::Component* k
     auto caret = std::make_unique<CustomTextCaret>(keyFocusOwner);
     caret->caretWidth = 1.0f;
     return caret.release();
+}
+
+static void paintBackdropScene(juce::Component& backdrop, juce::Graphics& backdropGraphics)
+{
+    backdrop.paint(backdropGraphics);
+
+    for (juce::Component* child : backdrop.getChildren()) {
+        if (! child->isVisible() || ! backdropGraphics.clipRegionIntersects(child->getBoundsInParent())) {
+            continue;
+        }
+
+        juce::Graphics::ScopedSaveState childState(backdropGraphics);
+
+        backdropGraphics.addTransform(child->getTransform());
+        backdropGraphics.setOrigin(child->getPosition());
+
+        if (child->getAlpha() < 1.0f) {
+            backdropGraphics.beginTransparencyLayer(child->getAlpha());
+        }
+
+        child->paint(backdropGraphics);
+
+        if (child->getAlpha() < 1.0f) {
+            backdropGraphics.endTransparencyLayer();
+        }
+    }
+}
+
+void CustomLookAndFeel::rebuildFrostedBackdrop(juce::Component& backdrop, juce::Rectangle<int> backdropArea)
+{
+    const juce::Point<int> backdropPosition = backdropArea.getPosition();
+
+    const juce::Rectangle<int> frostFreeArea = unfrostedArea.reduced(frostReach);
+
+    const juce::AffineTransform frostScaling = juce::AffineTransform::scale(frostScale);
+
+    juce::Graphics backdropGraphics(frostedBackdrop);
+
+    frostedBackdrop.clear(frostedBackdrop.getBounds());
+
+    backdropGraphics.addTransform(frostScaling);
+    backdropGraphics.setOrigin(-backdropPosition);
+    backdropGraphics.excludeClipRegion(frostFreeArea);
+
+    paintingFrostedBackdrop = true;
+
+    paintBackdropScene(backdrop, backdropGraphics);
+
+    paintingFrostedBackdrop = false;
+
+    blurFrostedImage(frostedBackdrop);
+
+    repaintFrostChanges(backdrop, backdropPosition);
+
+    frostedBackdropStale = false;
 }
 
 }

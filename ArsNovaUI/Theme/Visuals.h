@@ -4,6 +4,14 @@
 #include <map>
 #include <vector>
 
+/*
+    Plain records of what to draw, which a component fills in and hands to the look-and-feel so
+    the drawing code needs nothing from the component itself: a node's colour, highlights and
+    rings, an arrow's shape and label, the canvas grid, a symbol's strokes. A node's record also
+    carries how its own coordinates map onto its window, so its shadow can be copied onto whole
+    screen pixels, the fast way to draw an image.
+*/
+
 namespace ArsNovaUI
 {
 
@@ -37,6 +45,8 @@ struct NodeVisual
     bool                               hasOuterRing = false;
     bool                               hasInnerRim  = false;
     juce::Colour                       outerRingColour;
+
+    juce::AffineTransform toTopLevel;
 };
 
 struct ArrowGeometry

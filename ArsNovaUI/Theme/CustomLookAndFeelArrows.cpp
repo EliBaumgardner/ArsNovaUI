@@ -55,7 +55,10 @@ static juce::Path trimPathToLength(const juce::Path& source, const juce::AffineT
                 alongSegment = (targetLength - accumulated) / segmentLength;
             }
 
-            trimmed.lineTo(tracing.x1 + segmentX * alongSegment, tracing.y1 + segmentY * alongSegment);
+            const float trimmedEndX = tracing.x1 + segmentX * alongSegment;
+            const float trimmedEndY = tracing.y1 + segmentY * alongSegment;
+
+            trimmed.lineTo(trimmedEndX, trimmedEndY);
 
             return trimmed;
         }
@@ -121,13 +124,16 @@ static void drawArrowProgress(juce::Graphics& graphics, const std::vector<ArrowT
 static juce::Path buildArrowHeadPath(juce::Point<float> tip, juce::Point<float> direction,
                               float headLength, float headWidth)
 {
-    const juce::Point<float> base = tip - direction * headLength;
-    const juce::Point<float> side { -direction.y * headWidth, direction.x * headWidth };
+    const juce::Point<float> base        { tip - direction * headLength };
+    const juce::Point<float> side        { -direction.y * headWidth, direction.x * headWidth };
+    const juce::Point<float> leftCorner  = base - side;
+    const juce::Point<float> rightCorner = base + side;
 
     juce::Path head;
-    head.startNewSubPath(base - side);
+
+    head.startNewSubPath(leftCorner);
     head.lineTo(tip);
-    head.lineTo(base + side);
+    head.lineTo(rightCorner);
     head.closeSubPath();
 
     return head;
@@ -148,11 +154,17 @@ static void drawArrowHead(juce::Graphics& graphics, juce::Point<float> tip, juce
 
 static void drawArrowLabel(juce::Graphics& graphics, const ArrowVisual& visual, const Theme& theme)
 {
+    static constexpr float textW = 60.0f;
+    static constexpr float textH = 12.0f;
+
     if (! visual.showsLabel) {
         return;
     }
 
     const juce::Point<float> mid = visual.label.centre - visual.origin;
+
+    const float textX = -textW * 0.5f;
+    const float textY = -textH;
 
     const juce::Graphics::ScopedSaveState savedState(graphics);
 
@@ -161,84 +173,147 @@ static void drawArrowLabel(juce::Graphics& graphics, const ArrowVisual& visual, 
     graphics.setFont(theme.font(Theme::FontStyle::Mono, 9.5f));
     graphics.setColour(theme.mutedTextColour);
 
-    static constexpr float textW = 60.0f;
-    static constexpr float textH = 12.0f;
+    graphics.drawText(visual.labelText, textX, textY, textW, textH, juce::Justification::centredBottom, true);
+}
 
-    graphics.drawText(visual.labelText, -textW * 0.5f, -textH, textW, textH, juce::Justification::centredBottom, true);
+static void addRulerTicks(const juce::Path& shaft, float tickSpacing, juce::Path& minorTicks, juce::Path& majorTicks)
+{
+    juce::PathFlatteningIterator segments(shaft);
+
+    float segmentStart = 0.0f;
+    float tickDistance = tickSpacing;
+
+    int tick = 1;
+
+    while (segments.next()) {
+        const juce::Line<float> segment(segments.x1, segments.y1, segments.x2, segments.y2);
+
+        const float segmentEnd = segmentStart + segment.getLength();
+
+        while (tickDistance <= segmentEnd) {
+            const float alongSegment = tickDistance - segmentStart;
+
+            juce::Path* ticks = &minorTicks;
+
+            float halfLength = Theme::rulerMinorTickHalfLength;
+
+            if (tick % Theme::rulerTicksPerGridSpace == 0) {
+                ticks      = &majorTicks;
+                halfLength = Theme::rulerMajorTickHalfLength;
+            }
+
+            const float otherSideLength = -halfLength;
+
+            const juce::Point<float> tickStart = segment.getPointAlongLine(alongSegment, halfLength);
+            const juce::Point<float> tickEnd   = segment.getPointAlongLine(alongSegment, otherSideLength);
+
+            ticks->startNewSubPath(tickStart);
+            ticks->lineTo(tickEnd);
+
+            tick         += 1;
+            tickDistance  = static_cast<float>(tick) * tickSpacing;
+        }
+
+        segmentStart = segmentEnd;
+    }
+}
+
+static void drawArrowRuler(juce::Graphics& graphics, const juce::Path& shaft, float tickSpacing, juce::Colour rulerColour)
+{
+    const juce::Colour spineColour = rulerColour.withMultipliedAlpha(Theme::rulerSpineAlpha);
+
+    const juce::PathStrokeType spineStroke    (Theme::rulerSpineThickness);
+    const juce::PathStrokeType minorTickStroke(Theme::rulerMinorTickThickness, juce::PathStrokeType::mitered, juce::PathStrokeType::butt);
+    const juce::PathStrokeType majorTickStroke(Theme::rulerMajorTickThickness, juce::PathStrokeType::mitered, juce::PathStrokeType::butt);
+
+    juce::Path minorTicks;
+    juce::Path majorTicks;
+
+    addRulerTicks(shaft, tickSpacing, minorTicks, majorTicks);
+
+    graphics.setColour(spineColour);
+    graphics.strokePath(shaft, spineStroke);
+
+    graphics.setColour(rulerColour);
+    graphics.strokePath(minorTicks, minorTickStroke);
+    graphics.strokePath(majorTicks, majorTickStroke);
+}
+
+static juce::Path drawArrowShaft(juce::Graphics& graphics, const ArrowVisual& visual, float alpha, const Theme& theme)
+{
+    const float rulerOpacity = visual.rulerOpacity;
+    const float tickSpacing  = visual.rulerSpacing / static_cast<float>(Theme::rulerTicksPerGridSpace);
+    const float shaftAlpha   = alpha * (1.0f - rulerOpacity);
+
+    const juce::Colour rulerColour = theme.arrowColour.withAlpha(alpha * rulerOpacity);
+
+    juce::Path shaft = visual.shaft;
+
+    if (rulerOpacity > 0.0f) {
+        drawArrowRuler(graphics, shaft, tickSpacing, rulerColour);
+    }
+
+    if (visual.shaftStyle == ArrowVisual::ShaftStyle::Dashed) {
+        juce::PathStrokeType dashStroke(Theme::arrowShaftThickness);
+
+        float dashLengths[] = { 6.0f, 7.0f };
+
+        dashStroke.createDashedStroke(shaft, shaft, dashLengths, 2);
+    }
+
+    if (visual.shaftStyle != ArrowVisual::ShaftStyle::Ruler) {
+        strokeArrowShaft(graphics, shaft, visual.emphasised, shaftAlpha, theme.arrowColour);
+    }
+
+    return shaft;
+}
+
+static void drawVisualArrowHead(juce::Graphics& graphics, const ArrowVisual& visual, float alpha, const Theme& theme)
+{
+    const ArrowGeometry& geometry = visual.geometry;
+
+    const juce::Point<float> headTip = geometry.tip - visual.origin;
+
+    const float filledHeadOutlineThickness = Theme::arrowShaftThickness * 0.5f;
+
+    float headWidth = 4.25f;
+
+    if (visual.emphasised) {
+        headWidth = 5.25f;
+    }
+
+    if (visual.head == ArrowVisual::HeadStyle::Outlined) {
+        drawArrowHead(graphics, headTip, geometry.direction, visual.headLength, headWidth, alpha, theme.arrowHeadColour, Theme::arrowHeadOutlineThickness, theme.canvasColour);
+    }
+    else {
+        drawArrowHead(graphics, headTip, geometry.direction, visual.headLength, headWidth, alpha, theme.arrowHeadColour, filledHeadOutlineThickness, theme.arrowHeadColour);
+    }
 }
 
 void CustomLookAndFeel::drawArrow(juce::Graphics& graphics, const ArrowVisual& visual)
 {
-    const ArrowGeometry& geometry     = visual.geometry;
-    const float          rulerOpacity = visual.rulerOpacity;
-    juce::Path           shaft        = visual.shaft;
-    float                headWidth    = 4.25f;
-    float                alpha        = 1.0f;
+    const ArrowGeometry& geometry = visual.geometry;
+
+    juce::Path shaft;
+
+    float alpha = 1.0f;
 
     if (! geometry.valid) {
         return;
-    }
-
-    if (visual.emphasised) {
-        headWidth = 5.25f;
     }
 
     if (visual.ghost) {
         alpha = 0.5f;
     }
 
-    if (rulerOpacity > 0.0f) {
-        const float shaftLength = shaft.getLength();
-        const float tickSpacing = visual.rulerSpacing / static_cast<float>(rulerTicksPerGridSpace);
-        juce::Path  minorTicks;
-        juce::Path  majorTicks;
-
-        for (int tick = 1; static_cast<float>(tick) * tickSpacing <= shaftLength; ++tick) {
-            const float              distance  = static_cast<float>(tick) * tickSpacing;
-            const juce::Point<float> point     = shaft.getPointAlongPath(distance);
-            const juce::Point<float> behind    = shaft.getPointAlongPath(distance - 1.0f);
-            const juce::Point<float> direction = (point - behind) / juce::jmax(point.getDistanceFrom(behind), 0.001f);
-            const juce::Point<float> normal    { -direction.y, direction.x };
-
-            if (tick % rulerTicksPerGridSpace == 0) {
-                majorTicks.startNewSubPath(point + normal * rulerMajorTickHalfLength);
-                majorTicks.lineTo(point - normal * rulerMajorTickHalfLength);
-            }
-            else {
-                minorTicks.startNewSubPath(point + normal * rulerMinorTickHalfLength);
-                minorTicks.lineTo(point - normal * rulerMinorTickHalfLength);
-            }
-        }
-
-        graphics.setColour(arrowColour.withAlpha(alpha * rulerOpacity * rulerSpineAlpha));
-        graphics.strokePath(shaft, juce::PathStrokeType(rulerSpineThickness));
-
-        graphics.setColour(arrowColour.withAlpha(alpha * rulerOpacity));
-        graphics.strokePath(minorTicks, juce::PathStrokeType(rulerMinorTickThickness, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
-        graphics.strokePath(majorTicks, juce::PathStrokeType(rulerMajorTickThickness, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
-    }
-
-    if (visual.shaftStyle == ArrowVisual::ShaftStyle::Dashed) {
-        juce::PathStrokeType dashStroke(arrowShaftThickness);
-        float dashLengths[] = { 6.0f, 7.0f };
-        dashStroke.createDashedStroke(shaft, shaft, dashLengths, 2);
-    }
-
-    if (visual.shaftStyle != ArrowVisual::ShaftStyle::Ruler) {
-        strokeArrowShaft(graphics, shaft, visual.emphasised, alpha * (1.0f - rulerOpacity), arrowColour);
-    }
+    shaft = drawArrowShaft(graphics, visual, alpha, *this);
 
     if (! visual.ghost && ! visual.trails.empty()) {
         drawArrowProgress(graphics, visual.trails, shaft, geometry.chord);
     }
 
     if (geometry.drawHead) {
-        if (visual.head == ArrowVisual::HeadStyle::Outlined) {
-            drawArrowHead(graphics, geometry.tip - visual.origin, geometry.direction, visual.headLength, headWidth, alpha, arrowHeadColour, arrowHeadOutlineThickness, canvasColour);
-        }
-        else {
-            drawArrowHead(graphics, geometry.tip - visual.origin, geometry.direction, visual.headLength, headWidth, alpha, arrowHeadColour, arrowShaftThickness * 0.5f, arrowHeadColour);
-        }
+        drawVisualArrowHead(graphics, visual, alpha, *this);
     }
 
     drawArrowLabel(graphics, visual, *this);

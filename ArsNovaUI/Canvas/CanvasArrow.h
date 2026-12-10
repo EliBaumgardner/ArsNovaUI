@@ -17,7 +17,9 @@
 
     It also holds how the arrow looks right now: hovered, selected, being dragged, a ghost, and the
     ArrowAnimation of its snap and fade, which advanceAnimation moves on each display frame while
-    anything is moving. labelEditor is the editor for the number shown on the shaft.
+    anything is moving. labelEditor is the editor for the number shown on the shaft. When a drag
+    of nodes begins, dragStartSpan keeps the arrow's span from its start node's centre to its tip,
+    so a drag that moves both ends together, and so keeps its length, can leave its look alone.
 
     The program that uses the canvas derives from it, draws it, and says through the virtuals
     what the label shows (getLabelText), whether it shows one (hasLabel) and how the label is
@@ -91,6 +93,7 @@ public:
     FrameClock* frameClock = nullptr;
 
     juce::Point<int> tipOffset;
+    juce::Point<int> dragStartSpan;
 
     int danglingIndex = -1;
 

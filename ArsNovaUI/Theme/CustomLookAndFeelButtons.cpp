@@ -112,6 +112,12 @@ void CustomLookAndFeel::drawTextButton(juce::Graphics& graphics, const IconButto
 
     ButtonState tileState = button.state;
 
+    if (button.state.look == ButtonState::Look::Dot) {
+        drawDotToggle(graphics, button);
+
+        return;
+    }
+
     tileState.text = {};
 
     drawButtonTile(graphics, bounds, tileState);
@@ -119,6 +125,41 @@ void CustomLookAndFeel::drawTextButton(juce::Graphics& graphics, const IconButto
     graphics.setColour(pressableButtonColour(button.state));
     graphics.setFont(font(FontStyle::SemiBold, textHeight));
     graphics.drawFittedText(button.state.text, bounds.toNearestInt(), juce::Justification::centred, 1);
+}
+
+void CustomLookAndFeel::drawDotToggle(juce::Graphics& graphics, const IconButton& button)
+{
+    const ButtonState& state = button.state;
+
+    const juce::Font labelFont = font(FontStyle::Regular, dotToggleFontHeight);
+
+    juce::Rectangle<float> area      = button.getLocalBounds().toFloat();
+    juce::Rectangle<float> dotBounds = area.removeFromLeft(dotToggleDotSize).withSizeKeepingCentre(dotToggleDotSize, dotToggleDotSize);
+
+    juce::Colour ink = mutedTextColour;
+
+    if (state.isHovered || state.isDown) {
+        ink = softTextColour;
+    }
+
+    if (state.isSelected) {
+        ink = textColour;
+    }
+
+    area.removeFromLeft(dotToggleGap);
+
+    if (state.isSelected) {
+        graphics.setColour(accentColour);
+        graphics.fillEllipse(dotBounds);
+    }
+    else {
+        graphics.setColour(ink);
+        graphics.drawEllipse(dotBounds.reduced(borderThickness * 0.5f), borderThickness);
+    }
+
+    graphics.setColour(ink);
+    graphics.setFont(labelFont);
+    graphics.drawText(state.text, area, juce::Justification::centredLeft, false);
 }
 
 void CustomLookAndFeel::drawCodeButton(juce::Graphics& graphics, juce::Rectangle<float> bounds, const ButtonState& state,
@@ -208,6 +249,15 @@ void CustomLookAndFeel::drawFileLabel(juce::Graphics& graphics, const FileLabel&
     graphics.drawHorizontalLine(static_cast<int>(bounds.getBottom()) - 1, bounds.getX(), bounds.getRight());
 }
 
+int CustomLookAndFeel::dotToggleWidth(const juce::String& text) const
+{
+    const juce::Font labelFont = font(FontStyle::Regular, dotToggleFontHeight);
+
+    const float textWidth = juce::GlyphArrangement::getStringWidth(labelFont, text);
+
+    return static_cast<int>(std::ceil(dotToggleDotSize + dotToggleGap + textWidth));
+}
+
 juce::Rectangle<float> CustomLookAndFeel::drawButtonTile(juce::Graphics& graphics, juce::Rectangle<float> bounds, const ButtonState& state)
 {
     juce::Colour fill = juce::Colours::transparentBlack;
@@ -225,6 +275,7 @@ juce::Rectangle<float> CustomLookAndFeel::drawButtonTile(juce::Graphics& graphic
             case ButtonState::Look::Tinted: fill = accentSoftColour; break;
             case ButtonState::Look::Accent: fill = accentColour;     break;
             case ButtonState::Look::Raised: fill = selectedColour;   break;
+            case ButtonState::Look::Dot:                             break;
         }
     }
 
@@ -260,6 +311,7 @@ juce::Colour CustomLookAndFeel::pressableButtonColour(const ButtonState& state) 
             case ButtonState::Look::Tinted: return accentColour;
             case ButtonState::Look::Accent: return onAccentColour;
             case ButtonState::Look::Raised: return textColour;
+            case ButtonState::Look::Dot:    return textColour;
         }
     }
 

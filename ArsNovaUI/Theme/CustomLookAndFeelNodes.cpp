@@ -1,30 +1,19 @@
 #include "CustomLookAndFeel.h"
+#include <cmath>
 
 namespace ArsNovaUI
 {
 
-static void paintNodeShadow(juce::Graphics& graphics, juce::Rectangle<float> shapeBounds)
-{
-    const float innerR       = shapeBounds.getWidth() * 0.5f;
-    const float outerR       = innerR + Theme::nodeShadowBlur;
-    const auto  shadowCenter = shapeBounds.getCentre() + juce::Point<float>(Theme::nodeShadowOffsetX, Theme::nodeShadowOffsetY);
-    const auto  shadowBounds = juce::Rectangle<float>(outerR * 2.0f, outerR * 2.0f).withCentre(shadowCenter);
-
-    juce::ColourGradient gradient(juce::Colours::black.withAlpha(Theme::nodeShadowAlpha), shadowCenter.x, shadowCenter.y,
-                                  juce::Colours::black.withAlpha(0.0f), shadowCenter.x + outerR, shadowCenter.y, true);
-    gradient.addColour(innerR / outerR, juce::Colours::black.withAlpha(Theme::nodeShadowAlpha * 0.6f));
-
-    graphics.setGradientFill(gradient);
-    graphics.fillEllipse(shadowBounds);
-}
-
 void CustomLookAndFeel::drawCircleNode(juce::Graphics& graphics, const NodeVisual& visual)
 {
-    auto         circleBounds = getNodeCircleBounds(visual.bounds);
-    auto         circleFill   = circleBounds.reduced(0.5f);
-    auto         circleSelect = circleBounds.expanded(selectionRingGap + selectionRingWidth * 0.5f);
-    juce::Colour fill         = visual.colour;
-    juce::Colour outline      = borderStrongColour;
+    auto circleBounds    = getNodeCircleBounds(visual.bounds);
+    auto circleFill      = circleBounds.reduced(0.5f);
+    auto circleSelect    = circleBounds.expanded(selectionRingGap + selectionRingWidth * 0.5f);
+    auto circleOuterRing = circleFill.expanded(outerRingWidth * 0.5f);
+    auto circleOutline   = circleBounds.expanded(outlineRingGap + outlineRingWidth * 0.5f);
+
+    juce::Colour fill    = visual.colour;
+    juce::Colour outline = borderStrongColour;
 
     if (visual.isHovered) {
         fill    = fill.brighter(hoverFillBrightness);
@@ -35,7 +24,7 @@ void CustomLookAndFeel::drawCircleNode(juce::Graphics& graphics, const NodeVisua
         fill = fill.interpolatedWith(visual.highlights.begin()->second, highlightTintAmount);
     }
 
-    paintNodeShadow(graphics, circleBounds);
+    paintNodeShadow(graphics, circleBounds, visual.toTopLevel);
 
     graphics.setColour(fill);
     graphics.fillEllipse(circleFill);
@@ -50,7 +39,7 @@ void CustomLookAndFeel::drawCircleNode(juce::Graphics& graphics, const NodeVisua
 
     if (visual.hasOuterRing) {
         graphics.setColour(visual.outerRingColour);
-        graphics.drawEllipse(circleFill.expanded(outerRingWidth * 0.5f), outerRingWidth);
+        graphics.drawEllipse(circleOuterRing, outerRingWidth);
     }
 
     float ringInset = highlightRingWidth * 0.5f;
@@ -69,18 +58,21 @@ void CustomLookAndFeel::drawCircleNode(juce::Graphics& graphics, const NodeVisua
 
     if (visual.isOutlined) {
         graphics.setColour(outlineRingColour);
-        graphics.drawEllipse(circleBounds.expanded(outlineRingGap + outlineRingWidth * 0.5f), outlineRingWidth);
+        graphics.drawEllipse(circleOutline, outlineRingWidth);
     }
 }
 
 void CustomLookAndFeel::drawSquareNode(juce::Graphics& graphics, const NodeVisual& visual)
 {
-    auto         squareBounds = visual.bounds;
-    auto         squareFill   = squareBounds.reduced(0.5f);
-    auto         squareSelect = squareBounds.expanded(selectionRingGap + selectionRingWidth * 0.5f);
-    const float  cornerRadius = squareBounds.getWidth() * squareNodeCornerRatio;
-    juce::Colour fill         = visual.colour;
-    juce::Colour outline      = borderStrongColour;
+    auto squareBounds = visual.bounds;
+    auto squareFill   = squareBounds.reduced(0.5f);
+    auto squareSelect = squareBounds.expanded(selectionRingGap + selectionRingWidth * 0.5f);
+
+    const float cornerRadius       = squareBounds.getWidth() * squareNodeCornerRatio;
+    const float selectCornerRadius = cornerRadius + selectionRingGap;
+
+    juce::Colour fill    = visual.colour;
+    juce::Colour outline = borderStrongColour;
 
     if (visual.isHovered) {
         fill    = fill.brighter(hoverFillBrightness);
@@ -91,7 +83,7 @@ void CustomLookAndFeel::drawSquareNode(juce::Graphics& graphics, const NodeVisua
         fill = fill.interpolatedWith(visual.highlights.begin()->second, highlightTintAmount);
     }
 
-    paintNodeShadow(graphics, squareBounds);
+    paintNodeShadow(graphics, squareBounds, visual.toTopLevel);
 
     graphics.setColour(fill);
     graphics.fillRoundedRectangle(squareFill, cornerRadius);
@@ -102,15 +94,17 @@ void CustomLookAndFeel::drawSquareNode(juce::Graphics& graphics, const NodeVisua
     float ringInset = highlightRingWidth * 0.5f;
 
     for (const auto& highlight : visual.highlights) {
+        const float ringCornerRadius = juce::jmax(0.0f, cornerRadius - ringInset);
+
         graphics.setColour(highlight.second);
-        graphics.drawRoundedRectangle(squareFill.reduced(ringInset), juce::jmax(0.0f, cornerRadius - ringInset), highlightRingWidth);
+        graphics.drawRoundedRectangle(squareFill.reduced(ringInset), ringCornerRadius, highlightRingWidth);
 
         ringInset += highlightRingSpacing;
     }
 
     if (visual.isSelected) {
         graphics.setColour(selectionRingColour);
-        graphics.drawRoundedRectangle(squareSelect, cornerRadius + selectionRingGap, selectionRingWidth);
+        graphics.drawRoundedRectangle(squareSelect, selectCornerRadius, selectionRingWidth);
     }
 }
 
@@ -130,6 +124,88 @@ juce::Rectangle<float> CustomLookAndFeel::getNodeCircleBounds(juce::Rectangle<fl
     float diameter = componentBounds.getWidth() - nodeCirclePad - nodeShadowOffsetX - nodeShadowBlur;
     return juce::Rectangle<float>(diameter, diameter)
                .withPosition(componentBounds.getX() + nodeCirclePad, componentBounds.getY() + nodeCirclePad);
+}
+
+juce::AffineTransform CustomLookAndFeel::transformToTopLevel(const juce::Component& component)
+{
+    const juce::Component* const topLevel = component.getTopLevelComponent();
+
+    const juce::Point<float> origin = topLevel->getLocalPoint(&component, juce::Point<float>(0.0f, 0.0f));
+    const juce::Point<float> xUnit  = topLevel->getLocalPoint(&component, juce::Point<float>(1.0f, 0.0f));
+    const juce::Point<float> yUnit  = topLevel->getLocalPoint(&component, juce::Point<float>(0.0f, 1.0f));
+
+    return juce::AffineTransform::fromTargetPoints(origin.x, origin.y, xUnit.x, xUnit.y, yUnit.x, yUnit.y);
+}
+
+static juce::Image renderNodeShadow(float innerRadius, float outerRadius, float pixelScale)
+{
+    const float shadowDiameter = outerRadius * 2.0f;
+    const float pixelDiameter  = shadowDiameter * pixelScale;
+    const float rimPosition    = innerRadius / outerRadius;
+    const float rimAlpha       = Theme::nodeShadowAlpha * Theme::nodeShadowRimAlphaRatio;
+
+    const int imageSize = static_cast<int>(std::ceil(pixelDiameter));
+
+    const juce::Colour centreColour = juce::Colours::black.withAlpha(Theme::nodeShadowAlpha);
+    const juce::Colour rimColour    = juce::Colours::black.withAlpha(rimAlpha);
+
+    juce::Image shadow(juce::Image::ARGB, imageSize, imageSize, true);
+
+    juce::Graphics shadowGraphics(shadow);
+
+    juce::ColourGradient gradient(centreColour, outerRadius, outerRadius, juce::Colours::transparentBlack, shadowDiameter, outerRadius, true);
+
+    gradient.addColour(rimPosition, rimColour);
+
+    shadowGraphics.addTransform(juce::AffineTransform::scale(pixelScale));
+    shadowGraphics.setGradientFill(gradient);
+    shadowGraphics.fillEllipse(0.0f, 0.0f, shadowDiameter, shadowDiameter);
+
+    return shadow;
+}
+
+void CustomLookAndFeel::paintNodeShadow(juce::Graphics& graphics, juce::Rectangle<float> shapeBounds, const juce::AffineTransform& toTopLevel)
+{
+    const float innerRadius    = shapeBounds.getWidth() * 0.5f;
+    const float outerRadius    = innerRadius + nodeShadowBlur;
+    const float shadowDiameter = outerRadius * 2.0f;
+    const float pixelScale     = graphics.getInternalContext().getPhysicalPixelScaleFactor();
+    const float nodeScale      = std::sqrt(std::abs(toTopLevel.getDeterminant()));
+
+    const juce::Point<float> shadowOffset { nodeShadowOffsetX, nodeShadowOffsetY };
+    const juce::Point<float> shadowCentre = shapeBounds.getCentre() + shadowOffset;
+
+    const juce::Rectangle<float> shadowBounds = juce::Rectangle<float>(shadowDiameter, shadowDiameter).withCentre(shadowCentre);
+
+    const juce::AffineTransform toDevice = toTopLevel.scaled(pixelScale / nodeScale);
+
+    const juce::Point<float> deviceCorner = shadowBounds.getTopLeft().transformedBy(toDevice);
+    const juce::Point<float> pixelCorner { std::round(deviceCorner.x), std::round(deviceCorner.y) };
+
+    const juce::AffineTransform shadowToNode = juce::AffineTransform::translation(pixelCorner).followedBy(toDevice.inverted());
+
+    const std::pair<float, float> shadowKey { shapeBounds.getWidth(), pixelScale };
+
+    juce::Graphics::ScopedSaveState savedState(graphics);
+
+    if (! nodeShadows.contains(shadowKey) && nodeShadows.size() >= nodeShadowCacheLimit) {
+        nodeShadows.clear();
+    }
+
+    juce::Image& shadow = nodeShadows[shadowKey];
+
+    if (! shadow.isValid()) {
+        shadow = renderNodeShadow(innerRadius, outerRadius, pixelScale);
+    }
+
+    if (paintingFrostedBackdrop) {
+        graphics.drawImage(shadow, shadowBounds);
+
+        return;
+    }
+
+    graphics.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
+    graphics.drawImageTransformed(shadow, shadowToNode);
 }
 
 }

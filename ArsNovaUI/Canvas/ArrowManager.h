@@ -13,9 +13,12 @@
 
     connect and connectParentToChild create the component for a connection through
     EditCanvas::makeArrow, and a child whose arrowPointsToParent is set gets the arrow drawn from
-    the child to its parent. refreshFor re-lays-out every arrow of a node that moved or changed, and
+    the child to its parent. Each connection is also entered in its end node's incomingArrows, so
+    refreshFor re-lays-out just the arrows that start or end at a node that moved or changed, and
     rebuildDanglingForNode rebuilds a node's dangling arrows from its tree, set up by
-    EditCanvas::prepareArrow. updatePreview shows the arrow being drawn and commitPreview writes it
+    EditCanvas::prepareArrow. While nodes are dragged an arrow shows its length as a ruler, but
+    only when its length has changed since the drag began, so a tree moved as one piece keeps its
+    look. updatePreview shows the arrow being drawn and commitPreview writes it
     into the document as a dangling arrow. The snap-ghost functions show and remove the arrow that
     previews a connection to a root. setSelected selects one arrow.
 
@@ -50,8 +53,9 @@ public:
 
     void refreshFor            (const CanvasNode* movedNode);
     void rebuildDanglingForNode(int nodeId);
-    void endNodeDrag ();
-    void refreshCollapsedArrows ();
+    void beginNodeDrag         ();
+    void endNodeDrag           ();
+    void refreshCollapsedArrows();
 
     void remove        (CanvasArrow* arrow);
     void removeForNode (const CanvasNode* node);
@@ -78,7 +82,8 @@ public:
 
 private:
 
-    void detach(CanvasArrow* arrow);
+    void detach      (CanvasArrow* arrow);
+    void refreshArrow(CanvasArrow& arrow);
 
     juce::ValueTree connectionTreeFor(int startNodeId, int endNodeId) const;
 

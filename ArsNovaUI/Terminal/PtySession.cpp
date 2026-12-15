@@ -5,7 +5,6 @@
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
-#include <crt_externs.h>
 #include <cstdlib>
 #include <fcntl.h>
 #include <poll.h>
@@ -14,7 +13,13 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#if defined(__APPLE__)
+#include <crt_externs.h>
 #include <util.h>
+#else
+#include <pty.h>
+#endif
 
 namespace ArsNovaUI
 {
@@ -417,7 +422,11 @@ int PtySession::spawnChildProcess(const Launch& launch)
 
 void PtySession::runChildProcess(const Launch& launch, char* const* argumentPointers, char** environmentPointers, int descriptorLimit)
 {
+#if defined(__APPLE__)
     char*** const processEnvironment = _NSGetEnviron();
+#else
+    char*** const processEnvironment = &environ;
+#endif
 
     const bool changesDirectory = ! launch.workingDirectory.empty();
 
@@ -453,7 +462,11 @@ void PtySession::runChildProcess(const Launch& launch, char* const* argumentPoin
 
 std::vector<std::string> PtySession::mergeEnvironment(const Launch& launch)
 {
+#if defined(__APPLE__)
     char** const currentEnvironment = *_NSGetEnviron();
+#else
+    char** const currentEnvironment = environ;
+#endif
 
     std::vector<std::string> entries;
 

@@ -5,7 +5,6 @@
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
-#include <crt_externs.h>
 #include <cstdlib>
 #include <fcntl.h>
 #include <poll.h>
@@ -14,7 +13,13 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#if defined(__APPLE__)
+#include <crt_externs.h>
 #include <util.h>
+#else
+#include <pty.h>
+#endif
 
 namespace ArsNovaUI
 {
@@ -48,9 +53,15 @@ PtySession::StartResult PtySession::start(const Launch& launch)
 
     fcntl(masterDescriptor, F_SETFD, FD_CLOEXEC);
 
+    const int masterFlags      = fcntl(masterDescriptor, F_GETFL);
+    const int nonBlockingFlags = masterFlags | O_NONBLOCK;
+
+    fcntl(masterDescriptor, F_SETFL, nonBlockingFlags);
+
     childId    = processId;
     exitStatus = 0;
     reaped     = false;
+    stopping   = false;
     running    = true;
 
     reader = std::thread(&PtySession::readUntilExit, this);
@@ -60,34 +71,22 @@ PtySession::StartResult PtySession::start(const Launch& launch)
 
 void PtySession::write(std::string_view bytes)
 {
-    const char* data = bytes.data();
-
-    const std::size_t totalBytes = bytes.size();
-
-    std::size_t bytesWritten = 0;
+    bool inputLeft = false;
 
     if (masterDescriptor < 0) {
         return;
     }
 
-    while (bytesWritten < totalBytes) {
-        const char* remainingData = data + bytesWritten;
+    {
+        const std::lock_guard<std::mutex> lock(inputLock);
 
-        const std::size_t remainingCount = totalBytes - bytesWritten;
+        pendingInput.append(bytes);
 
-        const ssize_t written = ::write(masterDescriptor, remainingData, remainingCount);
+        inputLeft = flushInput();
+    }
 
-        if (written > 0) {
-            const std::size_t addedBytes = static_cast<std::size_t>(written);
-
-            bytesWritten += addedBytes;
-        }
-        else if (written == 0) {
-            break;
-        }
-        else if (errno != EINTR) {
-            break;
-        }
+    if (inputLeft) {
+        wakeReader();
     }
 }
 
@@ -110,19 +109,11 @@ void PtySession::resize(int rowCount, int columnCount)
 
 void PtySession::stop()
 {
-    const char wakeSignal = 1;
-
-    const std::size_t wakeByteCount = sizeof(wakeSignal);
-
     terminateChild();
 
-    if (wakeWrite >= 0) {
-        ssize_t written = ::write(wakeWrite, &wakeSignal, wakeByteCount);
+    stopping = true;
 
-        while (written < 0 && errno == EINTR) {
-            written = ::write(wakeWrite, &wakeSignal, wakeByteCount);
-        }
-    }
+    wakeReader();
 
     if (reader.joinable()) {
         if (std::this_thread::get_id() != reader.get_id()) {
@@ -139,60 +130,74 @@ void PtySession::stop()
 
     closeDescriptors();
 
+    {
+        const std::lock_guard<std::mutex> lock(inputLock);
+
+        pendingInput.clear();
+    }
+
     childId = invalidProcessId;
     running = false;
 }
 
-std::string PtySession::takeOutput()
+std::string PtySession::takeOutput(std::size_t maximumBytes)
 {
-    const std::lock_guard<std::mutex> lock(outputLock);
+    std::string taken;
 
-    std::string taken = std::move(output);
+    bool wasFull = false;
 
-    output.clear();
+    {
+        const std::lock_guard<std::mutex> lock(outputLock);
+
+        const std::size_t takenCount = std::min(maximumBytes, output.size());
+
+        wasFull = output.size() >= maximumPendingOutput;
+        taken   = output.substr(0, takenCount);
+
+        output.erase(0, takenCount);
+    }
+
+    if (wasFull) {
+        wakeReader();
+    }
 
     return taken;
 }
 
 void PtySession::readUntilExit()
 {
-    const int masterReadEvents = POLLIN | POLLHUP | POLLERR | POLLNVAL;
-
     std::array<struct pollfd, pollDescriptorCount> descriptors { {
         { masterDescriptor, POLLIN, 0 },
         { wakeRead,         POLLIN, 0 }
     } };
 
     while (true) {
+        const int wantedEvents = wantedMasterEvents();
+
         int readyCount = 0;
 
         short masterEvents = 0;
         short wakeEvents   = 0;
 
+        descriptors[0].events  = static_cast<short>(wantedEvents);
         descriptors[0].revents = 0;
         descriptors[1].revents = 0;
 
         readyCount = poll(descriptors.data(), pollDescriptorCount, infinitePollTimeout);
 
-        if (readyCount < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
+        if (readyCount < 0 && errno == EINTR) {
+            continue;
+        }
 
+        if (readyCount < 0) {
             return;
         }
 
         wakeEvents   = descriptors[1].revents;
         masterEvents = descriptors[0].revents;
 
-        if ((wakeEvents & POLLIN) != 0) {
+        if (! handleReadyEvents(masterEvents, wakeEvents)) {
             return;
-        }
-
-        if ((masterEvents & masterReadEvents) != 0) {
-            if (! handleMasterReadable()) {
-                return;
-            }
         }
     }
 }
@@ -280,6 +285,36 @@ void PtySession::closeDescriptors()
     }
 }
 
+void PtySession::wakeReader()
+{
+    const char wakeSignal = 1;
+
+    const std::size_t wakeByteCount = sizeof(wakeSignal);
+
+    ssize_t written = 0;
+
+    if (wakeWrite < 0) {
+        return;
+    }
+
+    written = ::write(wakeWrite, &wakeSignal, wakeByteCount);
+
+    while (written < 0 && errno == EINTR) {
+        written = ::write(wakeWrite, &wakeSignal, wakeByteCount);
+    }
+}
+
+void PtySession::drainWakePipe()
+{
+    std::array<char, readBufferSize> buffer;
+
+    ssize_t bytesRead = read(wakeRead, buffer.data(), buffer.size());
+
+    while (bytesRead > 0 || (bytesRead < 0 && errno == EINTR)) {
+        bytesRead = read(wakeRead, buffer.data(), buffer.size());
+    }
+}
+
 bool PtySession::openWakePipe()
 {
     std::array<int, pipeDescriptorCount> pipeDescriptors { invalidDescriptor, invalidDescriptor };
@@ -293,6 +328,8 @@ bool PtySession::openWakePipe()
 
     fcntl(wakeRead, F_SETFD, FD_CLOEXEC);
     fcntl(wakeWrite, F_SETFD, FD_CLOEXEC);
+    fcntl(wakeRead, F_SETFL, O_NONBLOCK);
+    fcntl(wakeWrite, F_SETFL, O_NONBLOCK);
 
     return true;
 }
@@ -334,6 +371,56 @@ bool PtySession::handleMasterReadable()
     return false;
 }
 
+bool PtySession::handleReadyEvents(short masterEvents, short wakeEvents)
+{
+    const int masterReadEvents = POLLIN | POLLHUP | POLLERR | POLLNVAL;
+
+    if ((wakeEvents & POLLIN) != 0) {
+        drainWakePipe();
+    }
+
+    if (stopping) {
+        return false;
+    }
+
+    if ((masterEvents & POLLOUT) != 0) {
+        const std::lock_guard<std::mutex> lock(inputLock);
+
+        flushInput();
+    }
+
+    return (masterEvents & masterReadEvents) == 0 || handleMasterReadable();
+}
+
+bool PtySession::flushInput()
+{
+    std::size_t bytesWritten = 0;
+
+    while (bytesWritten < pendingInput.size()) {
+        const char* const remainingData = pendingInput.data() + bytesWritten;
+
+        const std::size_t remainingCount = pendingInput.size() - bytesWritten;
+
+        const ssize_t written = ::write(masterDescriptor, remainingData, remainingCount);
+
+        if (written > 0) {
+            const std::size_t addedBytes = static_cast<std::size_t>(written);
+
+            bytesWritten += addedBytes;
+        }
+        else if (written < 0 && errno == EAGAIN) {
+            break;
+        }
+        else if (written == 0 || errno != EINTR) {
+            bytesWritten = pendingInput.size();
+        }
+    }
+
+    pendingInput.erase(0, bytesWritten);
+
+    return ! pendingInput.empty();
+}
+
 bool PtySession::waitWhileRunning(int timeoutMs) const
 {
     const std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
@@ -352,6 +439,36 @@ bool PtySession::waitWhileRunning(int timeoutMs) const
     }
 
     return running.load();
+}
+
+int PtySession::wantedMasterEvents()
+{
+    int events = 0;
+
+    bool inputWaiting = false;
+    bool outputFull   = false;
+
+    {
+        const std::lock_guard<std::mutex> lock(inputLock);
+
+        inputWaiting = ! pendingInput.empty();
+    }
+
+    {
+        const std::lock_guard<std::mutex> lock(outputLock);
+
+        outputFull = output.size() >= maximumPendingOutput;
+    }
+
+    if (! outputFull) {
+        events |= POLLIN;
+    }
+
+    if (inputWaiting) {
+        events |= POLLOUT;
+    }
+
+    return events;
 }
 
 int PtySession::spawnChildProcess(const Launch& launch)
@@ -417,7 +534,11 @@ int PtySession::spawnChildProcess(const Launch& launch)
 
 void PtySession::runChildProcess(const Launch& launch, char* const* argumentPointers, char** environmentPointers, int descriptorLimit)
 {
+#if defined(__APPLE__)
     char*** const processEnvironment = _NSGetEnviron();
+#else
+    char*** const processEnvironment = &environ;
+#endif
 
     const bool changesDirectory = ! launch.workingDirectory.empty();
 
@@ -453,7 +574,11 @@ void PtySession::runChildProcess(const Launch& launch, char* const* argumentPoin
 
 std::vector<std::string> PtySession::mergeEnvironment(const Launch& launch)
 {
+#if defined(__APPLE__)
     char** const currentEnvironment = *_NSGetEnviron();
+#else
+    char** const currentEnvironment = environ;
+#endif
 
     std::vector<std::string> entries;
 

@@ -98,13 +98,27 @@ void TerminalEmulator::typeText(std::string_view text)
 
 void TerminalEmulator::paste(std::string_view text)
 {
+    std::string pasted;
+
+    pasted.reserve(text.size());
+
+    for (const char character : text) {
+        const std::uint32_t code = static_cast<unsigned char>(character);
+
+        const bool kept = code >= controlCodeLimit || character == '\t' || character == '\n' || character == '\r';
+
+        if (kept) {
+            pasted.push_back(character);
+        }
+    }
+
     if (bracketedPaste) {
         output.append(bracketedPastePrefix);
-        output.append(text);
+        output.append(pasted);
         output.append(bracketedPasteSuffix);
     }
     else {
-        output.append(text);
+        output.append(pasted);
     }
 }
 

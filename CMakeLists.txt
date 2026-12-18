@@ -75,6 +75,9 @@ juce_add_binary_data(ArsNovaUIIcons
 add_library(ArsNovaUI INTERFACE)
 
 target_sources(ArsNovaUI INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Menus/MenuFieldRow.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Canvas/GridMultiplier.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/OwnedWindows.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Theme/CustomLookAndFeel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Theme/CustomLookAndFeelNodes.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Theme/CustomLookAndFeelArrows.cpp
@@ -134,6 +137,12 @@ target_sources(ArsNovaUI INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/TerminalSession.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/Terminal/TerminalView.cpp
 )
+
+if (APPLE)
+    target_sources(ArsNovaUI INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/OwnedWindows.mm)
+else ()
+    target_sources(ArsNovaUI INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/ArsNovaUI/OwnedWindowsOther.cpp)
+endif ()
 
 file(GLOB ArsNovaUIVtermSources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libvterm/src/*.c)
 

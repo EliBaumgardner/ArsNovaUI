@@ -68,7 +68,9 @@ void TerminalSession::sendInput()
 
 void TerminalSession::handleAsyncUpdate()
 {
-    const std::string received = pty.takeOutput();
+    const std::string received = pty.takeOutput(outputSliceBytes);
+
+    const bool moreWaiting = received.size() == outputSliceBytes;
 
     if (! received.empty()) {
         emulator.write(received);
@@ -76,7 +78,11 @@ void TerminalSession::handleAsyncUpdate()
         sendInput();
     }
 
-    if (exited.exchange(false) && status == Status::Running) {
+    if (moreWaiting) {
+        triggerAsyncUpdate();
+    }
+
+    if (! moreWaiting && exited.exchange(false) && status == Status::Running) {
         status = Status::Ended;
 
         if (onStatusChanged != nullptr) {

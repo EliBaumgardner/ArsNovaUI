@@ -6,15 +6,18 @@
 #include "TerminalEmulator.h"
 
 #include <atomic>
+#include <cstddef>
 #include <functional>
 #include <string>
 
 /*
     A program running in a terminal, kept apart from any view of it: the pseudo-terminal it runs
     on, the screen its output draws and whether it has started, is running, has ended or could not
-    start. Output is taken on the message thread as it arrives and drawn into the screen whether or
-    not a view is showing it, so a view that opens later finds the screen and its scrollback as the
-    program left them, and the program keeps running when a view goes.
+    start. TerminalSession::handleAsyncUpdate takes the program's output from PtySession on the
+    message thread as it arrives, at most outputSliceBytes per update, scheduling another update
+    while more waits so a flood of output never stalls the message thread. It draws the output into
+    the screen whether or not a view is showing it, so a view that opens later finds the screen and
+    its scrollback as the program left them, and the program keeps running when a view goes.
 
     Whoever owns it decides how long the program may outlive its views; stopping, which the
     destructor also does, ends the program first. A TerminalView attaches to it to paint the screen
@@ -58,6 +61,8 @@ public:
 private:
 
     void handleAsyncUpdate() override;
+
+    static constexpr std::size_t outputSliceBytes = 64u << 10;
 
     std::atomic<bool> exited { false };
 };

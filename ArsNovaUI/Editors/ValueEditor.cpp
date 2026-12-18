@@ -127,7 +127,7 @@ void ValueEditor::paint(juce::Graphics& graphics)
 
 void ValueEditor::resized()
 {
-    const float suffixWidth = textEditor->getFont().getStringWidthFloat(format->suffix);
+    const float suffixWidth = juce::GlyphArrangement::getStringWidth(textEditor->getFont(), format->suffix);
     auto        textBounds  = getLocalBounds();
 
     if (backdrop == Backdrop::Field || backdrop == Backdrop::Gauge) {
@@ -393,7 +393,7 @@ juce::Font ValueEditor::displayFont(const juce::String& text) const
 
     const float inset      = static_cast<float>(getHeight()) * autoFitInsetRatio;
     const auto  bounds     = getLocalBounds().toFloat().reduced(inset);
-    const float textWidth  = font.getStringWidthFloat(text);
+    const float textWidth  = juce::GlyphArrangement::getStringWidth(font, text);
     const float textHeight = font.getHeight();
 
     if (bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f || textHeight <= 0.0f) {

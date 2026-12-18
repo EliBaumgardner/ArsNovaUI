@@ -81,7 +81,7 @@ void ItemSelector::removeItem(int itemId)
     std::erase_if(items, [itemId](const Item& item) { return item.id == itemId; });
 
     if (selectedItemId == itemId) {
-        selectedItemId = 0;
+        selectedItemId.reset();
 
         selectedLabel.clear();
 
@@ -91,7 +91,7 @@ void ItemSelector::removeItem(int itemId)
 
 void ItemSelector::clearItems()
 {
-    selectedItemId = 0;
+    selectedItemId.reset();
 
     items.clear();
     selectedLabel.clear();
@@ -139,7 +139,7 @@ void ItemSelector::handleResult(int itemId)
 {
     const Item* const item = findItem(itemId);
 
-    if (itemId == 0 || item == nullptr) {
+    if (item == nullptr) {
         return;
     }
 

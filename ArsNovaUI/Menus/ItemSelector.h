@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <vector>
 
 #include "../Editors/ValueEditor.h"
@@ -63,7 +64,7 @@ private:
 
     std::vector<Item> items;
 
-    int selectedItemId = 0;
+    std::optional<int> selectedItemId;
 };
 
 }

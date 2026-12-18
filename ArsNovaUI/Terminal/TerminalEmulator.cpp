@@ -20,6 +20,7 @@ TerminalEmulator::TerminalEmulator(int rowCount, int columnCount)
     callbacks.settermprop = &setProperty;
     callbacks.sb_pushline = &pushLine;
     callbacks.sb_popline  = &popLine;
+    callbacks.sb_clear    = &clearScrollback;
 
     vterm_screen_set_callbacks(screen, &callbacks, this);
     vterm_screen_enable_altscreen(screen, 1);
@@ -70,6 +71,25 @@ void TerminalEmulator::resize(int rowCount, int columnCount)
     rows    = rowCount;
     columns = columnCount;
     damaged = true;
+}
+
+void TerminalEmulator::reset()
+{
+    VTermValue primaryScreen {};
+
+    primaryScreen.boolean = 0;
+
+    vterm_state_set_termprop(vterm_obtain_state(terminal), VTERM_PROP_ALTSCREEN, &primaryScreen);
+    vterm_screen_reset(screen, 1);
+
+    scrollback.clear();
+    title.clear();
+    output.clear();
+
+    cursor          = Cursor {};
+    alternateScreen = false;
+    bracketedPaste  = false;
+    damaged         = true;
 }
 
 void TerminalEmulator::typeText(std::string_view text)
@@ -314,6 +334,21 @@ int TerminalEmulator::popLine(int columnCount, VTermScreenCell* cells, void* use
     emulator->scrollback.pop_back();
 
     restoreScrollbackLine(state, columnCount, line, cells);
+
+    return 1;
+}
+
+int TerminalEmulator::clearScrollback(void* user)
+{
+    TerminalEmulator* const emulator = static_cast<TerminalEmulator*>(user);
+
+    if (emulator == nullptr) {
+        return 0;
+    }
+
+    emulator->scrollback.clear();
+
+    emulator->damaged = true;
 
     return 1;
 }

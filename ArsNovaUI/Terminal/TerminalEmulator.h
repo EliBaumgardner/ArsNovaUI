@@ -32,6 +32,7 @@ public:
 
     void write   (std::string_view bytes);
     void resize  (int rowCount, int columnCount);
+    void reset   ();
     void typeText(std::string_view text);
     void paste   (std::string_view text);
 
@@ -124,11 +125,13 @@ public:
 
 private:
 
-    static int damageArea  (VTermRect rect, void* user);
-    static int moveCursor  (VTermPos position, VTermPos oldPosition, int visible, void* user);
-    static int setProperty (VTermProp property, VTermValue* value, void* user);
-    static int pushLine    (int columnCount, const VTermScreenCell* cells, void* user);
-    static int popLine     (int columnCount, VTermScreenCell* cells, void* user);
+    static int damageArea     (VTermRect rect, void* user);
+    static int moveCursor     (VTermPos position, VTermPos oldPosition, int visible, void* user);
+    static int setProperty    (VTermProp property, VTermValue* value, void* user);
+    static int pushLine       (int columnCount, const VTermScreenCell* cells, void* user);
+    static int popLine        (int columnCount, VTermScreenCell* cells, void* user);
+    static int clearScrollback(void* user);
+
     static void writeOutput(const char* bytes, std::size_t length, void* user);
 
     static Cell   makeCell  (const VTermScreenCell& screenCell, const VTermScreen* cellScreen);

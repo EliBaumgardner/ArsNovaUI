@@ -18,6 +18,8 @@
     while more waits so a flood of output never stalls the message thread. It draws the output into
     the screen whether or not a view is showing it, so a view that opens later finds the screen and
     its scrollback as the program left them, and the program keeps running when a view goes.
+    Starting a new program resets the screen, so it begins on a blank primary screen with no
+    scrollback, title or modes left by the one before.
 
     Whoever owns it decides how long the program may outlive its views; stopping, which the
     destructor also does, ends the program first. A TerminalView attaches to it to paint the screen

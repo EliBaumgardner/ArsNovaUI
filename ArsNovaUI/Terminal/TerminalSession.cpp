@@ -37,6 +37,8 @@ PtySession::StartResult TerminalSession::start(PtySession::Launch launch)
     status = Status::Failed;
 
     if (result == PtySession::StartResult::Started) {
+        emulator.reset();
+
         status           = Status::Running;
         workingDirectory = launch.workingDirectory;
     }

@@ -182,11 +182,12 @@ void LogConsoleView::scrollToLine(int firstLine)
 
 int LogConsoleView::entryIndexAt(int positionY) const
 {
-    const int entryCount = static_cast<int>(entries.size());
-    const int lineOffset = positionY / lineHeight;
-    const int index      = firstVisibleLine + lineOffset;
+    const int entryCount   = static_cast<int>(entries.size());
+    const int visibleLines = getHeight() / lineHeight;
+    const int lineOffset   = positionY / lineHeight;
+    const int index        = firstVisibleLine + lineOffset;
 
-    if (positionY < 0) {
+    if (positionY < 0 || lineOffset >= visibleLines) {
         return -1;
     }
 

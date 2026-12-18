@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -13,7 +14,12 @@
     A shell, or any other program, running on its own pseudo-terminal, so it behaves as it would in
     a terminal window: it sees a real terminal, can draw full-screen programs and is told when the
     window changes size. The program's output is read on a background thread and kept until it is
-    taken, with a callback each time more arrives and one when the program ends. Stopping hangs up
+    taken, with a callback each time more arrives and one when the program ends. When more than
+    maximumPendingOutput bytes wait to be taken, the reader thread stops reading, so a program that
+    prints faster than the screen draws is paused by its terminal instead of filling memory;
+    PtySession::takeOutput wakes the reader again. PtySession::write never blocks: bytes the
+    program has not read yet wait in the session, and the reader thread writes them to the program
+    as it reads. Stopping hangs up
     on the program and its process group, asks them to end, forces them if they will not, and waits
     for the program, so no process is left behind. Its arguments and environment are built before
     the process splits, because the new process may not allocate before it starts the program
@@ -45,7 +51,7 @@ public:
     void resize(int rowCount, int columnCount);
     void stop  ();
 
-    std::string takeOutput();
+    std::string takeOutput(std::size_t maximumBytes = std::string::npos);
 
     PtySession           (const PtySession&) = delete;
     PtySession& operator=(const PtySession&) = delete;
@@ -78,11 +84,17 @@ private:
     void terminateChild  ();
     void closeDescriptors();
 
+    void wakeReader   ();
+    void drainWakePipe();
+
     bool openWakePipe        ();
     bool handleMasterReadable();
+    bool handleReadyEvents   (short masterEvents, short wakeEvents);
+    bool flushInput          ();
     bool waitWhileRunning    (int timeoutMs) const;
 
-    int spawnChildProcess(const Launch& launch);
+    int wantedMasterEvents();
+    int spawnChildProcess (const Launch& launch);
 
     static void runChildProcess(const Launch& launch, char* const* argumentPointers, char** environmentPointers, int descriptorLimit);
 
@@ -103,11 +115,17 @@ private:
     static constexpr int firstInheritedDescriptor = 3;
     static constexpr int maximumClosedDescriptors = 10240;
 
+    static constexpr std::size_t maximumPendingOutput = 1u << 20;
+
     std::thread reader;
 
     std::mutex outputLock;
+    std::mutex inputLock;
 
     std::string output;
+    std::string pendingInput;
+
+    std::atomic<bool> stopping { false };
 
     int masterDescriptor = -1;
     int wakeRead         = -1;

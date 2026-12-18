@@ -29,7 +29,14 @@ void LabelPanel::resized()
 
 void LabelPanel::mouseDown(const juce::MouseEvent& event)
 {
-    draggedIndex = labelIndexAt(event.getEventRelativeTo(this).getPosition().y);
+    const juce::Point<int> position     = event.getEventRelativeTo(this).getPosition();
+    const int              nearestIndex = labelIndexAt(position.y);
+
+    draggedIndex = -1;
+
+    if (nearestIndex >= 0 && labels[static_cast<size_t>(nearestIndex)]->getBounds().contains(position)) {
+        draggedIndex = nearestIndex;
+    }
 
     if (draggedIndex >= 0) {
         labels[static_cast<size_t>(draggedIndex)]->setGrabbed(true);

@@ -39,7 +39,7 @@ SettingsMenu::SettingsMenu(CustomLookAndFeel& lookAndFeel, ScaledView& scaledVie
 
     zoomEditor.boundValue = static_cast<double>(scaledView.zoom);
 
-    zoomEditor.onEditFinished = [this, &zoomEditor]() {
+    auto applyZoom = [this, &zoomEditor]() {
         const double enteredZoom = zoomEditor.boundValue.getValue();
 
         if (! this->scaledView.zoomFits(static_cast<float>(enteredZoom))) {
@@ -49,6 +49,9 @@ SettingsMenu::SettingsMenu(CustomLookAndFeel& lookAndFeel, ScaledView& scaledVie
 
         this->scaledView.interfaceSettings.setValue(InterfaceIdentifiers::InterfaceZoom.toString(), enteredZoom);
     };
+
+    zoomEditor.onValueChange  = applyZoom;
+    zoomEditor.onEditFinished = applyZoom;
 }
 
 void SettingsMenu::paint(juce::Graphics& graphics)

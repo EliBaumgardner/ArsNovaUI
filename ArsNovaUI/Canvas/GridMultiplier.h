@@ -5,7 +5,9 @@
 
 /*
     Follows a multiplier in the canvas settings. A change to that property rescales the grid
-    and snap spacing from the canvas's base spacing and repaints the canvas.
+    and snap spacing from the canvas's base spacing and repaints the canvas. A stored value
+    outside minimumMultiplier to maximumMultiplier, or not a number, is held to that range, so
+    a damaged or hand-edited setting can never give the grid a spacing of zero or less.
 */
 
 namespace ArsNovaUI

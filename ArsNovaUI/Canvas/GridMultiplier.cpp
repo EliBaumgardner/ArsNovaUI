@@ -1,5 +1,7 @@
 #include "GridMultiplier.h"
 
+#include <cmath>
+
 namespace ArsNovaUI
 {
 
@@ -21,10 +23,16 @@ GridMultiplier::~GridMultiplier()
 
 void GridMultiplier::valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier& property)
 {
-    const double multiplier = canvasSettings.getProperty(multiplierProperty, minimumMultiplier);
+    const double storedMultiplier = canvasSettings.getProperty(multiplierProperty, minimumMultiplier);
+
+    double multiplier = minimumMultiplier;
 
     if (property != multiplierProperty) {
         return;
+    }
+
+    if (std::isfinite(storedMultiplier)) {
+        multiplier = juce::jlimit(minimumMultiplier, maximumMultiplier, storedMultiplier);
     }
 
     canvas.gridSpacing = baseSpacing * static_cast<float>(multiplier);

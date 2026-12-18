@@ -300,6 +300,18 @@ static int on_text(const char bytes[], size_t len, void *user)
   if(state->gsingle_set && npoints)
     state->gsingle_set = 0;
 
+  /* A C1 control encoded as UTF-8 (U+0080 to U+009F) reaches here as text with a negative
+   * width, which would move the cursor left of column 0; it is dropped, as a terminal does
+   * with a control it does not act on */
+  int kept = 0;
+  for(int scan = 0; scan < npoints; scan++)
+    if(vterm_unicode_width(codepoints[scan]) >= 0)
+      codepoints[kept++] = codepoints[scan];
+  npoints = kept;
+
+  if(!npoints)
+    return eaten;
+
   int i = 0;
 
   /* This is a combining char. that needs to be merged with the previous

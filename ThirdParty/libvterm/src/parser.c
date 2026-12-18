@@ -219,7 +219,11 @@ size_t vterm_input_write(VTerm *vt, const char *bytes, size_t len)
       /* fallthrough */
     case CSI_ARGS:
       /* Numerical value of argument */
+      /* Arguments past CSI_ARGS_MAX are dropped: argi stops at CSI_ARGS_MAX and nothing is
+       * written at that index */
       if(c >= '0' && c <= '9') {
+        if(vt->parser.v.csi.argi >= CSI_ARGS_MAX)
+          break;
         if(vt->parser.v.csi.args[vt->parser.v.csi.argi] == CSI_ARG_MISSING)
           vt->parser.v.csi.args[vt->parser.v.csi.argi] = 0;
         vt->parser.v.csi.args[vt->parser.v.csi.argi] *= 10;
@@ -227,17 +231,21 @@ size_t vterm_input_write(VTerm *vt, const char *bytes, size_t len)
         break;
       }
       if(c == ':') {
-        vt->parser.v.csi.args[vt->parser.v.csi.argi] |= CSI_ARG_FLAG_MORE;
+        if(vt->parser.v.csi.argi < CSI_ARGS_MAX)
+          vt->parser.v.csi.args[vt->parser.v.csi.argi] |= CSI_ARG_FLAG_MORE;
         c = ';';
       }
       if(c == ';') {
-        vt->parser.v.csi.argi++;
-        vt->parser.v.csi.args[vt->parser.v.csi.argi] = CSI_ARG_MISSING;
+        if(vt->parser.v.csi.argi < CSI_ARGS_MAX)
+          vt->parser.v.csi.argi++;
+        if(vt->parser.v.csi.argi < CSI_ARGS_MAX)
+          vt->parser.v.csi.args[vt->parser.v.csi.argi] = CSI_ARG_MISSING;
         break;
       }
 
       /* else fallthrough */
-      vt->parser.v.csi.argi++;
+      if(vt->parser.v.csi.argi < CSI_ARGS_MAX)
+        vt->parser.v.csi.argi++;
       vt->parser.intermedlen = 0;
       vt->parser.state = CSI_INTERMED;
     case CSI_INTERMED:
@@ -377,7 +385,9 @@ string_state:
 
   if(string_start) {
     size_t string_len = bytes + pos - string_start;
-    if(vt->parser.in_esc)
+    /* A pending ESC is the last byte of this read only when the fragment holds it; after a C0
+     * in string mode string_start is already past it and the fragment is empty */
+    if(vt->parser.in_esc && string_len > 0)
       string_len -= 1;
     string_fragment(vt, string_start, string_len, false);
   }
